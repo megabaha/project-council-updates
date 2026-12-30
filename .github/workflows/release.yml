@@ -1,0 +1,64 @@
+# Baut eine Fassung von Project Council auf einem Mac, unterschreibt und veröffentlicht sie.
+# Der Quelltext liegt in einem privaten Repository. Dieses Protokoll ist öffentlich, deshalb stehen hier nur die Ergebnisse.
+name: Fassung veröffentlichen
+run-name: Project Council ${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Nummer der Fassung, zum Beispiel 0.6.0
+        required: true
+      commit:
+        description: Geprüfter Stand im Code-Repository (vollständige Commit-Nummer)
+        required: true
+permissions: {}
+concurrency:
+  group: release
+jobs:
+  release:
+    runs-on: macos-26
+    # Wartet auf die Freigabe. Erst danach gibt es Zugang zum Quelltext und zum Schlüssel.
+    environment: release
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      COMMIT: ${{ inputs.commit }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Angaben prüfen
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Keine gültige Nummer."; exit 1; }
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Keine vollständige Commit-Nummer."; exit 1; }
+          if gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then echo "v$VERSION gibt es schon."; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: megabaha/project-council
+          ref: ${{ inputs.commit }}
+          ssh-key: ${{ secrets.CODE_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Nummer vergleichen
+        run: '[ "$(node -p "require(\"./package.json\").version")" = "$VERSION" ] || { echo "Der Stand hat eine andere Nummer."; exit 1; }'
+      - name: Prüfen und packen
+        run: |
+          quiet() { name=$1; shift; if "$@" > "$RUNNER_TEMP/$name.log" 2>&1; then echo "ok      $name"; else echo "FEHLER  $name"; exit 1; fi; }
+          quiet abhaengigkeiten npm ci --ignore-scripts
+          quiet typen npm run typecheck
+          quiet tests npx vitest run
+          quiet paket npm run package
+      - name: Update auf diesem Mac ausprobieren
+        env:
+          CI: 'true'
+        run: node --no-warnings tests/mac-update.mjs 2> /dev/null
+      - name: Unterschreiben
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node --no-warnings scripts/release.mjs
+      - name: Veröffentlichen
+        run: |
+          node -p "require('./build/neues.json').de.map((line) => '- ' + line).join('\n')" > "$RUNNER_TEMP/neues.md"
+          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" --title "Project Council $VERSION" --notes-file "$RUNNER_TEMP/neues.md" release/*.zip release/update.json
