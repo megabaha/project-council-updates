@@ -56,6 +56,7 @@ jobs:
           quiet typen npm run typecheck
           quiet tests npx vitest run
           quiet paket npm run package
+          for chip in arm64 x64; do quiet "signatur-$chip" codesign --verify --deep --strict "release/Project Council-darwin-$chip/Project Council.app"; done
       - name: Update auf diesem Mac ausprobieren
         env:
           CI: 'true'
