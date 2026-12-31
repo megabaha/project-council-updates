@@ -56,10 +56,11 @@ jobs:
         run: '[ "$(node -p "require(\"./package.json\").version")" = "$VERSION" ] || { echo "Der Stand hat eine andere Nummer."; exit 1; }'
       - name: Prüfen und packen
         run: |
-          quiet() { name=$1; shift; if "$@" > "$RUNNER_TEMP/$name.log" 2>&1; then echo "ok      $name"; else echo "FEHLER  $name"; exit 1; fi; }
+          quiet() { name=$1; shift; if "$@" > "$RUNNER_TEMP/$name.log" 2>&1; then echo "ok      $name"; else echo "FEHLER  $name"; return 1; fi; }
           quiet abhaengigkeiten npm ci --ignore-scripts
           quiet typen npm run typecheck
-          quiet tests npx vitest run
+          # Scheitert etwas, stehen hier nur die Namen der Testdateien.
+          quiet tests npx vitest run || { perl -pe 's/\e\[[0-9;]*m//g' "$RUNNER_TEMP/tests.log" | grep -oE 'FAIL +tests/[A-Za-z0-9.-]+' | sort | uniq -c; exit 1; }
           quiet paket npm run package
           for chip in arm64 x64; do quiet "signatur-$chip" codesign --verify --deep --strict "release/Project Council-darwin-$chip/Project Council.app"; done
       - name: Update auf diesem Mac ausprobieren
