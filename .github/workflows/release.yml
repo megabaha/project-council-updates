@@ -23,7 +23,7 @@ jobs:
     runs-on: macos-26
     # Wartet auf die Freigabe. Erst danach gibt es Zugang zum Quelltext und zum Schlüssel.
     environment: release
-    timeout-minutes: 25
+    timeout-minutes: 40
     permissions:
       contents: write
     env:
@@ -61,6 +61,17 @@ jobs:
         env:
           CI: 'true'
         run: node --no-warnings tests/mac-update.mjs 2> /dev/null
+      # Bis 0.11.0 gab es die App nur für den Mac. Gepackt wird auch für Windows hier, damit eine Unterschrift für alle Pakete gilt.
+      - name: Für Windows packen
+        if: hashFiles('build/windows/setup.nsi') != ''
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          quiet() { name=$1; shift; if "$@" > "$RUNNER_TEMP/$name.log" 2>&1; then echo "ok      $name"; else echo "FEHLER  $name"; exit 1; fi; }
+          quiet nsis brew install makensis
+          quiet paket-windows node scripts/package.mjs win
+          quiet installationsdatei test -s "release/Project-Council-$VERSION-Setup.exe"
       - name: Unterschreiben
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
@@ -78,4 +89,6 @@ jobs:
             { echo "**Testfassung.** Sie wird noch geprüft, und installierte Apps bekommen sie nicht angeboten."; echo; cat "$RUNNER_TEMP/neues.md"; } > "$RUNNER_TEMP/test.md"
             mv "$RUNNER_TEMP/test.md" "$RUNNER_TEMP/neues.md"
           fi
-          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" "${art[@]}" --notes-file "$RUNNER_TEMP/neues.md" release/*.zip release/update.json
+          shopt -s nullglob
+          dateien=(release/*.zip release/*-Setup.exe release/update.json)
+          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" "${art[@]}" --notes-file "$RUNNER_TEMP/neues.md" "${dateien[@]}"
