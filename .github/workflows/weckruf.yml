@@ -1,0 +1,24 @@
+# Hält den kostenlosen Server der App wach: Supabase pausiert Projekte, die eine Woche lang kaum benutzt werden.
+# Derselbe Zeitplan läuft versetzt im Code-Repository. Dort braucht er Freiminuten, hier nicht. Dafür schaltet GitHub
+# Zeitpläne in öffentlichen Repositories nach 60 Tagen ohne Aktivität ab. So springt der eine für den anderen ein.
+name: Server wach halten
+on:
+  schedule:
+    - cron: '23 4,10,16,22 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/weckruf.yml]
+permissions: {}
+jobs:
+  weckruf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Liest eine leere Liste und schreibt nichts. Adresse und Schlüssel sind öffentlich, sie stehen auch in der App.
+      - env:
+          URL: https://vehbsljkrvmucffhsihs.supabase.co/storage/v1/bucket
+          KEY: sb_publishable_-WNFgyGpHoxc3X8FLTbMFw_1_zAZsYD
+        run: |
+          curl --silent --show-error --fail-with-body --max-time 30 --retry 4 --retry-delay 20 --retry-all-errors \
+            --output /dev/null --write-out 'Status %{http_code}\n' --header "apikey: $KEY" --header "Authorization: Bearer $KEY" "$URL"
