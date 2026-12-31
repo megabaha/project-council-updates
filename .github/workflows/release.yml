@@ -15,12 +15,17 @@ on:
         description: Als Testfassung ablegen. Installierte Apps bekommen sie erst angeboten, wenn der Haken „pre-release“ entfernt ist.
         type: boolean
         default: true
+      rechner:
+        description: Womit gebaut wird. Intel nur, wenn GitHub gerade keinen Mac mit Apple-Chip frei hat. Beide bauen dieselben Pakete.
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
 permissions: {}
 concurrency:
   group: release
 jobs:
   release:
-    runs-on: macos-26
+    runs-on: ${{ inputs.rechner }}
     # Wartet auf die Freigabe. Erst danach gibt es Zugang zum Quelltext und zum Schlüssel.
     environment: release
     timeout-minutes: 40
