@@ -11,6 +11,10 @@ on:
       commit:
         description: Geprüfter Stand im Code-Repository (vollständige Commit-Nummer)
         required: true
+      vorab:
+        description: Als Testfassung ablegen. Installierte Apps bekommen sie erst angeboten, wenn der Haken „pre-release“ entfernt ist.
+        type: boolean
+        default: true
 permissions: {}
 concurrency:
   group: release
@@ -25,6 +29,7 @@ jobs:
     env:
       VERSION: ${{ inputs.version }}
       COMMIT: ${{ inputs.commit }}
+      VORAB: ${{ inputs.vorab }}
     steps:
       - name: Angaben prüfen
         env:
@@ -65,4 +70,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           node -p "require('./build/neues.json').de.map((line) => '- ' + line).join('\n')" > "$RUNNER_TEMP/neues.md"
-          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" --title "Project Council $VERSION" --notes-file "$RUNNER_TEMP/neues.md" release/*.zip release/update.json
+          art=(--title "Project Council $VERSION" --latest)
+          # Die Apps fragen nach der neuesten Fassung. Eine Testfassung zählt bei GitHub nicht dazu.
+          if [ "$VORAB" = true ]; then
+            art=(--title "Project Council $VERSION (Testfassung)" --prerelease)
+            { echo "**Testfassung.** Sie wird noch geprüft, und installierte Apps bekommen sie nicht angeboten."; echo; cat "$RUNNER_TEMP/neues.md"; } > "$RUNNER_TEMP/test.md"
+            mv "$RUNNER_TEMP/test.md" "$RUNNER_TEMP/neues.md"
+          fi
+          gh release create "v$VERSION" -R "$GITHUB_REPOSITORY" "${art[@]}" --notes-file "$RUNNER_TEMP/neues.md" release/*.zip release/update.json
